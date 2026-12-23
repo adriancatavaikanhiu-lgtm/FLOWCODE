@@ -8,32 +8,45 @@ Archive of verified milestones and completed features separated from [ROADMAP.md
 
 | Status | Count | Tracked In |
 |---|---:|---|
-| `SUPPORTED` (`[x]`) | **170** | This document (`169` Supported + `1` runtime implementation detail `#161`) |
+| `SUPPORTED` (`[x]`) | **178** | This document (`177` Supported + `1` runtime implementation detail `#161`) |
 | `PARTIAL` (`[ ]`) | **0** | [ROADMAP.md](./ROADMAP.md) (all 5 closed in Wave 22 Batch B1) |
-| `DEFERRED` (`[ ]`) | **51** | [ROADMAP.md](./ROADMAP.md) |
-| **Total** | **221** | **170 completed · 51 remaining** |
+| `DEFERRED` (`[ ]`) | **43** | [ROADMAP.md](./ROADMAP.md) |
+| **Total** | **221** | **178 completed · 43 remaining** |
 
-### Completed 170 Features by Category
+### Completed 178 Features by Category
 
 | Category | Supported |
 |---|---:|
-| `collections/iterators` | 35 |
+| `collections/iterators` | 39 |
 | `language/syntax/type` | 24 |
 | `I/O/diagnostics/compile-time` | 17 |
 | `filesystem/path/terminal` | 16 |
 | `numeric/character` | 15 |
 | `text/Unicode` | 15 |
+| `type behaviors/compiler attributes` | 14 |
 | `Option/Result/errors` | 12 |
-| `type behaviors/compiler attributes` | 12 |
 | `system/process/network` | 8 |
+| `conversion/ownership/memory` | 8 |
 | `slice/collection/text` | 7 |
-| `conversion/ownership/memory` | 7 |
-| `concurrency/synchronization` | 1 |
+| `concurrency/synchronization` | 2 |
 | `OS strings/FFI/raw memory/fatal diagnostics` | 1 |
-| **Total** | **170** |
+| **Total** | **178** |
 
 ## Completed Milestones
 
+- [x] **Phase 6 — Self-Hosted WebAssembly v1 Core Backend (`compiler_fc/flow_wasm.flow` → `bin/flow_wasm`, `36,488` B static W^X ELF64):**
+  - Emits valid WebAssembly v1 binary modules (`\x00asm\x01\x00\x00\x00`) directly from FlowCode with **zero dependency** on `archive/bootstrap-rust-stage0/`. Supports `@main` and user `@fn` calls (`i64` params/returns), integer arithmetic/comparisons, locals, `yes ->` / `no ->` branches, counted `loop`, linear-memory string literals (`offset 16`), `io.show` via `env.print_i64` / `env.print_str`, and default-deny OS capability import `env.unsupported_cap` returning **`ERR_UNSUPPORTED_CAP = -101`** (matching `doc/ffi-c/flowcode_ffi.h`).
+  - Verified live in `node v22.24.0` (`examples/wasm_selfhosted/hello.flow` → `281` B, `{"rc":0,"out":["FLOW_WASM_OK","13","55","BRANCH_OK"],"capDenied":null}`; `cap_deny.flow` → `161` B, `{"rc":-101,"out":[],"capDenied":"fs.read"}`), `verify.sh` W^X `9/9`, `conformance.py` `WASM_SELFHOSTED=OK`, `flow fmt --check`, and `bin/SHA256SUMS` (`9/9 OK`, SHA-256 `0492aaa04da162d768c9aad2c98bd816e7c119a98afe6783546e95547ed1aae3`). *(Full stdlib/GC/struct expansion remains open in `ROADMAP.md`.)*
+- [x] **Wave 31 — C-ABI Layout, Type Size/Alignment Queries, & Export Symbol Attributes (`#156`, `#202`, `#203`, `178/221 SUPPORTED`, `bin/` `1,687,354` B):**
+  - **Type Size & Alignment (`#156`, `compiler_fc/main.flow`):** added compile-time `mem.size_of <Type>` and `mem.align_of <Type>` backed by `@c_abi_type_width` / `@c_abi_type_align` covering scalars, fixed arrays `T[N]`, `@packed`, `#[repr(C)]`, and plain structs (`fields * 8`).
+  - **C-Compatible Layout (`#202`, `compiler_fc/main.flow`):** added `#[repr(C)]` on `#Struct` declarations computing exact Linux x86-64 natural field alignment and trailing padding; verified byte-for-byte against `gcc 12.2.0` (`sizeof=32`, `_Alignof=8`, offsets `0, 4, 8, 16, 24`). Rejects combining with `@packed`, non-struct placement, and unsupported field types.
+  - **Export Symbol Attributes (`#203`, `compiler_fc/main.flow`):** added `#[no_mangle]` and `#[export_name = "..."]` with C identifier validation (`@valid_c_ident`), `@fn`-only placement checks, duplicate-symbol rejection, and compile-time `mem.export_name <Fn>` query.
+  - **Verification:** `compiler_fc/flowc.flow` (`2,092,489` B, `231` compiler functions) rebuilt to byte-identical fixed point (`1,293,452` B, SHA-256 `c478dcd4c3e22132ac3ef756dc2ef52c0ca8b584737bc11c4e29bb33f389c199`). Verified `examples/phase2/66-wave31-abi-layout.flow` (`4,775` B → `WAVE31_OK`), `GCC_ABI_PARITY=OK`, `10/10` negative rejections, `flow fmt --check`, `flow test --json`, `verify.sh` `12/12` (Phase 2 `65/65`), `conformance.py` `77/77` (`178/178` supported), and `fuzz_smoke.py` `220/0`.
+- [x] **Wave 30 — Batch B5 (`#106`, `#107`, `#111`, `#112`), `sys.sleep_ms` (`#164`), & Phase 7D.1 Complete (`175/221 SUPPORTED`, `bin/` `1,674,179` B):**
+  - **Batch B5 Collections/Iterators (`compiler_fc/native_x64.flow`):** added `collections.enumerate` (`#106`, `rt_list_enum` slot `151`, returning `list<list<T>>` of `[idx, elem]`), `collections.zip` (`#107`, `rt_list_zip` slot `152`, truncated to `min(len_a, len_b)`), `collections.peek` (`#111`, non-mutating `Option<T>` reusing `rt_list_at` slot `16`), and `collections.collect` (`#112`, fresh independent `list<T>` copy reusing `rt_list_slice` slot `65`).
+  - **Host Sleep (`#164`, `compiler_fc/main.flow`, `compiler_fc/native_x64.flow`):** added `sys.sleep_ms` (cap bit `32`, inline Linux `SYS_nanosleep` = `35`, `<= 0` returns `0` immediately).
+  - **Phase 7D.1 Complete (`compiler_fc/main.flow`, `compiler_fc/native_x64.flow`):** added runtime little-endian packed buffer helpers `packed.read_u16_le`/`u32_le`/`u64_le`/`i16_le`/`i32_le` (slot `153`) and `packed.write_u16_le`/`u32_le`/`u64_le` (slot `154`) over shared `259` B `rt_packed_buf_blob` with bounds checks trapping exit `1` (`"packed buffer out of bounds\n"`).
+  - **Verification:** `compiler_fc/flowc.flow` (`2,056,624` B, `227` compiler functions) rebuilt to byte-identical fixed point (`1,280,277` B, SHA-256 `198a639ed3bdd56d9c273a11bef5accb69f6a869c3ce25a8d7ac6b4369f06672`). Verified `examples/phase2/65-wave30-b5-packed-sleep.flow` (`10,524` B → `WAVE30_OK`), `2/2` OOB runtime traps, `2/2` direct arity rejections, `flow fmt --check`, `flow test --json`, `verify.sh` `12/12` (Phase 2 `64/64`), `conformance.py` `76/76` (`175/175` supported), and `fuzz_smoke.py` `220/0`.
 - [x] **Wave 29 — Generic Trait Bounds, Memory Helpers, Host CPU Count, `#[cfg]`, `@inline`, and Packed Runtime Masking (`#019`, `#153`, `#154`, `#165`, `#197`, `#199`, `170/221 SUPPORTED`, `bin/`, `1,653,172` B):**
   - **Preprocessor (`compiler_fc/main.flow`):** added `@b4b_eval_cfg` and line-preserving Pass 0 for `#[cfg(os="linux")]`, `#[cfg(arch="x86_64")]`, `#[cfg(not(...))]` (`#197`) and `@inline` / `#[inline]` advisory function attributes (`#199`), plus Pass 3 generic trait-bound parsing and validation `@fn<T: Trait>` (`#019`, including `+` multi-bounds and comma-separated params, fast-path checking only the function-name token so `list<T>` parameter annotations never trigger full preprocessing).
   - **Memory & Packed Runtime (`compiler_fc/main.flow`, `compiler_fc/native_x64.flow`):** added `mem.swap a b` (`#153`, mutable same-type bindings), `mem.replace a new_val` (`#154`, returns previous value), `sys.cpu_count` (`#165`, Linux `SYS_sched_getaffinity` = `204` with `>= 1` fallback), and runtime `packed.mask_u8`/`mask_u16`/`mask_u32`/`sign_ext_i8`/`sign_ext_i16`/`sign_ext_i32` (Phase 7D.1) using `nasm 2.16.01` + `objdump -D`-verified zero-relocation x86-64 sequences.

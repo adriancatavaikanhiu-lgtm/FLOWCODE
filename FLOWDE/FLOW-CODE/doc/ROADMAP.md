@@ -1,6 +1,6 @@
 # FlowCode Roadmap (Open Work Only)
 
-This document lists **only open `[ ]` items**. Completed milestones — including the self-hosted native toolchain (`flow`, `flowc`, `flow_fmt`, `flow_test`, `flow_debug`, `flow_lsp`, `flow_pkg`, `flow_freestanding`), conservative mark-sweep GC, Phase 4 native host and verified task-counter package lifecycle, Phase 5.1–5.8 security primitives and headless package checks, Phase 6 C embedding runtime (`tools/ffi_runtime/`), Phase 9, Phase 10, Batch B1/B3/B4a/B4b, Wave 29 (`#019`, `#153`, `#154`, `#165`, `#197`, `#199`, packed runtime masking/sign-extension), freestanding fixed-address globals (`#005`), and **170 `Supported` inventory entries** — live in **[DONE.md](./DONE.md)**. Production `bin/flow_pkg` signature verification integration, self-hosted WASM backend, and hosted CI fuzz verification remain open below.
+This document lists **only open `[ ]` items**. Completed milestones — including the self-hosted native toolchain (`flow`, `flowc`, `flow_fmt`, `flow_test`, `flow_debug`, `flow_lsp`, `flow_pkg`, `flow_freestanding`, `flow_wasm`), conservative mark-sweep GC, Phase 4 native host and verified task-counter package lifecycle, Phase 5.1–5.8 security primitives and headless package checks, Phase 6 C embedding runtime (`tools/ffi_runtime/`) and self-hosted WASM v1 core backend (`compiler_fc/flow_wasm.flow` → `bin/flow_wasm`), Phase 7D.1 (`@packed` + compile-time & runtime little-endian serialization), Phase 9, Phase 10, Batch B1/B3/B4a/B4b/B5, Wave 29 (`#019`, `#153`, `#154`, `#165`, `#197`, `#199`, packed masking/sign-extension), Wave 30 (`#106`, `#107`, `#111`, `#112`, `#164`, packed LE read/write buffer ops), Wave 31 (`#156` `mem.size_of`/`align_of`, `#202` `#[repr(C)]`, `#203` `#[no_mangle]`/`#[export_name]`), freestanding fixed-address globals (`#005`), and **178 `Supported` inventory entries** — live in **[DONE.md](./DONE.md)**. Production `bin/flow_pkg` signature verification integration, full stdlib/GC WASM expansion, and hosted CI fuzz verification remain open below.
 
 - Verification & memory log: **[TEST_RESULTS.md](./TEST_RESULTS.md)**
 - Canonical 221-entry matrix: **[FEATURE_MATRIX.md](./FEATURE_MATRIX.md)**
@@ -13,8 +13,8 @@ This document lists **only open `[ ]` items**. Completed milestones — includin
 
 ## Primary Priorities
 
-1. **Close the 51 remaining inventory entries** (`0 PARTIAL` + `51 DEFERRED`) according to language, runtime, and OS priorities.
-2. **Complete open items in Phases 5, 6, 7D, and 8** (Phases 4, 9, and 10 are complete and archived in [DONE.md](./DONE.md)).
+1. **Close the 43 remaining inventory entries** (`0 PARTIAL` + `43 DEFERRED`) according to language, runtime, and OS priorities.
+2. **Complete open items in Phases 5, 6, 7D.2, and 8** (Phases 4, 7D.1, 9, and 10 are complete and archived in [DONE.md](./DONE.md)).
 3. **Advance Phase 8 (Native Backend Optimization)** to push runtime throughput, stack efficiency, and low-pause allocation toward top-tier systems performance while keeping binaries tiny and compile times fast.
 
 ---
@@ -35,11 +35,11 @@ The protocol, worker, Slint schema, headless rendering, native Slint host, and t
 
 ## Phase 6 — WebAssembly, C FFI & Portability (Execution Blueprint)
 
-**Locked v1 defaults:** Primary web target = **browser WebAssembly** first (server backend remains native Linux `x86_64`) · Unavailable OS/host APIs return structured error code `ERR_UNSUPPORTED_CAP` (`-101` in `doc/ffi-c/flowcode_ffi.h`, `Result.Err("unsupported_capability:<name>")` in FlowCode). The C embedding runtime is implemented in `tools/ffi_runtime/flowcode_ffi.c` using the active self-hosted `bin/flowc emit` (`FLOWCODE_FFI_EMBED=PASS`); the existing WASM target remains an archived Rust stage-0 experiment, not the self-hosted compiler.
+**Locked v1 defaults:** Primary web target = **browser WebAssembly** first (server backend remains native Linux `x86_64`) · Unavailable OS/host APIs return structured error code `ERR_UNSUPPORTED_CAP` (`-101` in `doc/ffi-c/flowcode_ffi.h`, `Result.Err("unsupported_capability:<name>")` in FlowCode). Both the C embedding runtime (`tools/ffi_runtime/flowcode_ffi.c` over `bin/flowc emit`) and the self-hosted WASM v1 core backend (`compiler_fc/flow_wasm.flow` → `bin/flow_wasm`, zero dependency on `archive/bootstrap-rust-stage0/`) are complete and verified.
 
-**Target files:** `compiler_fc/`, `doc/FFI_ABI_V1.md`, `doc/ffi-c/flowcode_ffi.h`, `tools/ffi_runtime/`, `examples/ffi-c/`, `examples/wasm/`, and the corresponding build/verification scripts.
+**Target files:** `compiler_fc/flow_wasm.flow`, `doc/FFI_ABI_V1.md`, `doc/ffi-c/flowcode_ffi.h`, `tools/ffi_runtime/`, `examples/wasm_selfhosted/`, `examples/ffi-c/`, `examples/wasm/`, and the corresponding build/verification scripts.
 
-- [ ] **Phase 6 residual — Self-hosted WASM compiler backend:** implement a browser WebAssembly backend emitted directly from the active `compiler_fc/` toolchain without depending on `archive/bootstrap-rust-stage0/`. *(The C embedding runtime `tools/ffi_runtime/flowcode_ffi.c` implementing `doc/ffi-c/flowcode_ffi.h` over `bin/flowc emit` is complete and verified under ASan/UBSan in [DONE.md](./DONE.md).)*
+- [ ] **Phase 6 residual — Self-hosted WASM full stdlib/GC parity:** expand `compiler_fc/flow_wasm.flow` beyond the verified v1 core (functions, `i64` arithmetic/comparisons, locals, branches, counted loops, linear-memory strings, `io.show`, and `ERR_UNSUPPORTED_CAP = -101` host denial) to cover floats, collections/maps, structs/enums, and WASM linear-memory GC.
 - [ ] **Step 6.5 — Conditional GPU/distributed evaluation:** do **not** implement GPU/distributed backends until a concrete device target and measurable benchmark fixture are committed to the repo.
 
 ## Phase 7D — Flowork OS Bare-Metal Kernel Foundation (Execution Blueprint)
@@ -48,8 +48,7 @@ The protocol, worker, Slint schema, headless rendering, native Slint host, and t
 
 **Target files:** `compiler_fc/flow_freestanding.flow` (`@build_multiboot2_segment` L201, `@build_multiboot2_elf64` L274, `@compile_kernel_body` L346, `@main` L509), `examples/kernel/boot.flow`, `examples/kernel/io_probe.flow`, `doc/FREESTANDING_SPEC.md`.
 
-- [ ] **Step 7D.1 (residual) — Runtime packed byte-buffer serialization (`main.flow`, `native_x64.flow`):** runtime packed byte-buffer read/write helpers (`read_u16_le`/`u32_le`/`u64_le`, `write_*`) on hosted `@packed` structs *(freestanding verifier, Wave 27 hosted `@packed` fixed-width validation & compile-time queries, and Wave 29 runtime `packed.mask_u8`/`u16`/`u32` and `packed.sign_ext_i8`/`i16`/`i32` live in [DONE.md](./DONE.md), keeping `.flowc` v1/v2 wire format intact)*.
-- [ ] **Step 7D.2 (residual) — Kernel hardware intrinsics (`flow_freestanding.flow`):** full ring-3 preemption and bare-metal hardware drivers *(Waves 19–21 & 26 added 32 `nasm`/`objdump`-verified intrinsics including dynamic register-passed `cpu.lgdt_reg`/`lidt_reg`/`sgdt_reg`/`sidt_reg`/`invlpg_reg`, `cpu.rdmsr_reg`/`wrmsr_reg`, `cpu.iretq_frame`, and overflow/bounds-checked `ptr.add_checked` in [DONE.md](./DONE.md))*.
+- [ ] **Step 7D.2 (residual) — Kernel hardware intrinsics (`flow_freestanding.flow`):** full ring-3 preemption and bare-metal hardware drivers *(Waves 19–21 & 26 added 32 `nasm`/`objdump`-verified intrinsics including dynamic register-passed `cpu.lgdt_reg`/`lidt_reg`/`sgdt_reg`/`sidt_reg`/`invlpg_reg`, `cpu.rdmsr_reg`/`wrmsr_reg`, `cpu.iretq_frame`, and overflow/bounds-checked `ptr.add_checked` in [DONE.md](./DONE.md); Step 7D.1 `@packed` layout + runtime masking/sign-extension + little-endian buffer read/write helpers completed in Waves 27, 29 & 30)*.
 
 ## Phase 8 — Native Backend Optimization & Performance Parity (Execution Blueprint)
 
@@ -90,20 +89,19 @@ Goal: preserve FlowCode's **tiny static binaries**, **fast cold startup**, and *
 
 ---
 
-## 51 Remaining Inventory Entries (`0 PARTIAL` · `51 DEFERRED`)
+## 43 Remaining Inventory Entries (`0 PARTIAL` · `43 DEFERRED`)
 
-Paired 1:1 with the **170 completed entries** in [DONE.md](./DONE.md) (`170 + 51 = 221` unique sequential IDs, synchronized with [FEATURE_MATRIX.md](./FEATURE_MATRIX.md)).
+Paired 1:1 with the **178 completed entries** in [DONE.md](./DONE.md) (`178 + 43 = 221` unique sequential IDs, synchronized with [FEATURE_MATRIX.md](./FEATURE_MATRIX.md)).
 
 ### Mandatory Execution Order & File Mapping (Prevent Wrong Assumptions)
 
-Do **not** implement entries out of dependency order. Always follow these 5 remaining cohesive batches, implementing in `compiler_fc/main.flow` + `compiler_fc/native_x64.flow` (then `python3 scripts/gen-flowc.py` + double rebuild) and updating `doc/FEATURE_MATRIX.md` + `scripts/conformance.py`:
+Do **not** implement entries out of dependency order. Always follow these 4 remaining cohesive batches, implementing in `compiler_fc/main.flow` + `compiler_fc/native_x64.flow` (then `python3 scripts/gen-flowc.py` + double rebuild) and updating `doc/FEATURE_MATRIX.md` + `scripts/conformance.py`:
 
 | Batch | Entry IDs | Target Area | Implementation Prerequisite |
 |---|---|---|---|
-| **B4 — Language Core v2+** | `025` | Move closures *(fixed-address kernel globals `005`, B4a `004`/`018`/`034`/`045–047`, B4b `016`/`017`/`020`/`023`/`043`, and Wave 29 `019` generic trait bounds completed)* | Keep v1 `.flowc` backward-compatible |
-| **B5 — Collections & Iterators** | `106`, `107`, `111`, `112` | `enumerate`, `zip`, `peek`, `collect` | Depends on **B4** tuple/pair & iterator cursor contract |
-| **B6 — Memory, Traits & Attrs** | `091`, `101`, `131`, `148`, `152`, `156–160`, `191–195`, `202`, `203` | Refs/borrows, `Drop`, `Rc`/`Arc`, operators, ABI attributes *(Wave 29 completed `153`, `154`, `197`, `199`)* | Keep Safe Core GC intact unless explicit ownership mode is locked |
-| **B7 — Concurrency & Networking** | `162–164`, `166–173`, `182–184` | Threads/channels/sync + TCP/UDP sockets *(Wave 29 completed `165` `sys.cpu_count`)* | Align scheduler & cancellation with **Phase 9** worker lanes & timeouts |
+| **B4 — Language Core v2+** | `025` | Move closures *(fixed-address kernel globals `005`, B4a `004`/`018`/`034`/`045–047`, B4b `016`/`017`/`020`/`023`/`043`, Wave 29 `019` generic trait bounds, and Wave 30 Batch B5 `106`/`107`/`111`/`112` completed)* | Keep v1 `.flowc` backward-compatible |
+| **B6 — Memory, Traits & Attrs** | `091`, `101`, `131`, `148`, `152`, `157–160`, `191–195` | Refs/borrows, `Drop`, `Rc`/`Arc`, operators *(Wave 29 completed `153`, `154`, `197`, `199`; Wave 31 completed `156`, `202`, `203`)* | Keep Safe Core GC intact unless explicit ownership mode is locked |
+| **B7 — Concurrency & Networking** | `162–163`, `166–173`, `182–184` | Threads/channels/sync + TCP/UDP sockets *(Wave 29 completed `165` `sys.cpu_count`; Wave 30 completed `164` `sys.sleep_ms`)* | Align scheduler & cancellation with **Phase 9** worker lanes & timeouts |
 | **B8 — FFI, Raw & Fatal Recovery** | `026–030`, `211–220` | `async`, FFI syntax, C strings, raw pointers (`unsafe`/kernel), `catch_fatal` | Keep raw memory strictly outside Safe Core (confined to `@kernel`/`unsafe`) |
 
 - [ ] `DEFERRED` 025 — Force anonymous functions (closures) to capture outer bindings by move (deferred: function values, capture, and ownership semantics absent)
@@ -114,21 +112,15 @@ Do **not** implement entries out of dependency order. Always follow these 5 rema
 - [ ] `DEFERRED` 030 — Mark behavior objects for dynamic dispatch (deferred: trait-object/dynamic dispatch model absent)
 - [ ] `DEFERRED` 091 — Take immutable or mutable references to values (deferred: runtime lacks reference types and lifetime tracking)
 - [ ] `DEFERRED` 101 — Borrow, mutably borrow, or move collection elements (deferred: borrow checker, move rules, and borrow lifetimes unspecified)
-- [ ] `DEFERRED` 106 — Enumerate elements with index pairs `(0, a), (1, b), ...` (deferred: no tuple/pair type in v1)
-- [ ] `DEFERRED` 107 — Zip two iterators pairwise (deferred: no tuple/pair type and unequal-length policy unspecified)
-- [ ] `DEFERRED` 111 — Peek the next iterator element without consuming it (deferred: no first-class iterator value or cursor contract)
-- [ ] `DEFERRED` 112 — Collect an iterator into a collection (list, string, map, etc.) (deferred: no first-class lazy iterator pipeline)
 - [ ] `DEFERRED` 131 — Borrow the payload inside `Option`/`Result` (deferred pending reference/borrow model)
 - [ ] `DEFERRED` 148 — Explicit deep-clone API (deferred: value semantics already preserve immutability; observable deep-clone API unnecessary)
 - [ ] `DEFERRED` 152 — Explicitly drop a value early (deferred: memory is managed by the FlowCode runtime GC without source-level deterministic drop)
-- [ ] `DEFERRED` 156 — Query a type's size in bytes (deferred: runtime/heap layout is not frozen or portable)
 - [ ] `DEFERRED` 157 — Explicit heap allocation handle (deferred: allocation is a runtime implementation detail)
 - [ ] `DEFERRED` 158 — Single-thread reference counting API (`Rc`) (deferred as public API)
 - [ ] `DEFERRED` 159 — Atomic multi-thread reference counting API (`Arc`) (deferred: no cross-thread ownership model)
 - [ ] `DEFERRED` 160 — Runtime-checked interior mutability (deferred: no shared mutable-reference semantics)
 - [ ] `DEFERRED` 162 — Spawn a new thread returning a handle (deferred: ownership, result, cancellation, and shutdown contracts absent)
 - [ ] `DEFERRED` 163 — Join a thread and retrieve its result (deferred: lifecycle prerequisites pending)
-- [ ] `DEFERRED` 164 — Sleep the current thread (deferred: scheduler prerequisites pending)
 - [ ] `DEFERRED` 166 — Mutual exclusion lock (`Mutex`) (deferred: ownership/poisoning contract pending)
 - [ ] `DEFERRED` 167 — Reader-writer lock (`RwLock`) (deferred: ownership/reentrancy contract pending)
 - [ ] `DEFERRED` 168 — Inter-thread channel (deferred: backpressure/cancellation contract pending)
@@ -145,8 +137,6 @@ Do **not** implement entries out of dependency order. Always follow these 5 rema
 - [ ] `DEFERRED` 193 — Cross-thread sendability marker trait (deferred: no thread execution model)
 - [ ] `DEFERRED` 194 — Cross-thread shared-reference marker trait (deferred: no concurrency/shared-ref model)
 - [ ] `DEFERRED` 195 — Operator overloading for `+`, `-`, `*`, `/`, and `[]` (deferred: operator resolution/coherence contract absent)
-- [ ] `DEFERRED` 202 — C-compatible struct layout attribute (deferred: foreign ABI/alignment/padding contract absent)
-- [ ] `DEFERRED` 203 — Unmangled exported symbol name attribute (deferred: foreign ABI/symbol naming contract absent)
 - [ ] `DEFERRED` 211 — Null-terminated C string type (deferred: FFI ABI not yet exposed)
 - [ ] `DEFERRED` 212 — Native OS string type for non-UTF-8 paths (deferred: `fs` APIs accept UTF-8)
 - [ ] `DEFERRED` 213 — C ABI primitive scalar types (deferred: C ABI types not exposed in FlowCode syntax)

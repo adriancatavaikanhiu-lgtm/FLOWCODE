@@ -18,7 +18,7 @@ echo "[1/12] Verifying SHA256SUMS for FLOW-CODE/bin/..."
 sha256sum -c "$BIN_DIR/SHA256SUMS"
 
 echo "[2/12] Checking W^X ELF64 headers (no RWE, no dynamic section)..."
-for name in flow flowc flow_fmt flow_test flow_debug flow_lsp flow_pkg flow_freestanding; do
+for name in flow flowc flow_fmt flow_test flow_debug flow_lsp flow_pkg flow_freestanding flow_wasm; do
   bin="$BIN_DIR/$name"
   test -x "$bin" || { echo "FAIL: $bin not executable"; exit 1; }
   ph=$(readelf -lW "$bin")
@@ -26,7 +26,7 @@ for name in flow flowc flow_fmt flow_test flow_debug flow_lsp flow_pkg flow_free
   dyn=$(readelf -dW "$bin")
   echo "$dyn" | grep -q "There is no dynamic section" || { echo "FAIL: $bin is dynamically linked"; exit 1; }
 done
-echo "W^X + static ELF64 check OK (8/8)"
+echo "W^X + static ELF64 check OK (9/9)"
 
 echo "[3/12] Verifying self-hosted fixed-point rebuild of flowc..."
 ZR_RUN "$BIN_DIR/flowc" build FLOW-CODE/compiler_fc/flowc.flow -o "$TMP_DIR/flowc_rebuilt" --native

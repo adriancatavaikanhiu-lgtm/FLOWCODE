@@ -91,6 +91,9 @@ use result
             mem_name == "monotonic_ms"
                 yes ->
                     32 -> back
+            mem_name == "sleep_ms"
+                yes ->
+                    32 -> back
             mem_name == "wait"
                 yes ->
                     32 -> back
@@ -231,6 +234,174 @@ use result
                     0 -> back
             pw_esz * pw_n -> back
     0 -> back
+
+// Wave 31 (#156, #202): C ABI scalar/array width & alignment (Linux x86_64)
+@c_abi_type_width t:string
+    t -> text.trim -> tt
+    tt == "float"
+        yes ->
+            8 -> back
+    tt == "char"
+        yes ->
+            4 -> back
+    tt == "string"
+        yes ->
+            8 -> back
+    tt -> text.contains "[" -> cw_is_arr
+    cw_is_arr
+        yes ->
+            tt -> text.ends_with "]" -> cw_has_rb
+            cw_has_rb == false
+                yes ->
+                    0 -> back
+            tt -> text.split "[" -> cw_ap
+            cw_ap -> collections.at 0 | "" -> text.trim -> cw_et
+            cw_ap -> collections.at 1 | "" -> text.replace "]" "" -> text.trim -> cw_cs
+            cw_cs -> convert.to_int -> result.is_ok -> cw_ok
+            cw_ok == false
+                yes ->
+                    0 -> back
+            cw_cs -> convert.to_int | 0 -> cw_n
+            cw_n <= 0
+                yes ->
+                    0 -> back
+            cw_et -> c_abi_type_width -> cw_esz
+            cw_esz <= 0
+                yes ->
+                    0 -> back
+            cw_esz * cw_n -> back
+    tt -> packed_type_width -> back
+
+@c_abi_type_align t:string
+    t -> text.trim -> tt
+    tt == "u8"
+        yes ->
+            1 -> back
+    tt == "i8"
+        yes ->
+            1 -> back
+    tt == "bool"
+        yes ->
+            1 -> back
+    tt == "u16"
+        yes ->
+            2 -> back
+    tt == "i16"
+        yes ->
+            2 -> back
+    tt == "u32"
+        yes ->
+            4 -> back
+    tt == "i32"
+        yes ->
+            4 -> back
+    tt == "char"
+        yes ->
+            4 -> back
+    tt == "u64"
+        yes ->
+            8 -> back
+    tt == "i64"
+        yes ->
+            8 -> back
+    tt == "usize"
+        yes ->
+            8 -> back
+    tt == "int"
+        yes ->
+            8 -> back
+    tt == "float"
+        yes ->
+            8 -> back
+    tt == "string"
+        yes ->
+            8 -> back
+    tt -> text.contains "[" -> ca_is_arr
+    ca_is_arr
+        yes ->
+            tt -> text.ends_with "]" -> ca_has_rb
+            ca_has_rb == false
+                yes ->
+                    0 -> back
+            tt -> text.split "[" -> ca_ap
+            ca_ap -> collections.at 0 | "" -> text.trim -> ca_et
+            ca_et -> c_abi_type_align -> back
+    0 -> back
+
+@valid_c_ident s:string
+    s -> text.bytes -> bs
+    bs -> collections.count -> bn
+    bn == 0
+        yes ->
+            false -> back
+    0 -> set vi
+    true -> set vok
+    bs -> loop b
+        b >= 65 and b <= 90 -> is_up
+        b >= 97 and b <= 122 -> is_lo
+        b == 95 -> is_us
+        b >= 48 and b <= 57 -> is_dg
+        is_up or is_lo -> is_al
+        is_al or is_us -> is_id0
+        vi == 0
+            yes ->
+                is_id0 == false
+                    yes ->
+                        false -> vok
+            no ->
+                is_id0 or is_dg -> is_idn
+                is_idn == false
+                    yes ->
+                        false -> vok
+        vi + 1 -> vi
+    vok -> back
+
+@parse_export_name_attr line:string line_no:int
+    line -> text.trim -> tr
+    tr -> text.starts_with "#[export_name" -> ok_p
+    ok_p == false
+        yes ->
+            "" -> back
+    tr -> text.ends_with "]" -> ok_e
+    ok_e == false
+        yes ->
+            line_no -> line_err2 "malformed #[export_name] attribute: " tr
+    tr -> text.find "=" -> eq_opt
+    eq_opt -> option.is_some -> has_eq
+    has_eq == false
+        yes ->
+            line_no -> line_err2 "missing '=' in #[export_name] attribute: " tr
+    tr -> text.split "=" -> ep
+    ep -> collections.count -> ecnt
+    ecnt != 2
+        yes ->
+            line_no -> line_err2 "malformed #[export_name] attribute: " tr
+    ep -> collections.at 1 | "" -> text.trim -> rhs
+    rhs -> text.byte_length -> rlen
+    rlen < 4
+        yes ->
+            line_no -> line_err2 "malformed #[export_name] value: " tr
+    rlen - 1 -> rlast
+    rhs -> text.remove rlast | "" -> text.trim -> qval
+    qval -> text.starts_with "\"" -> q1
+    qval -> text.ends_with "\"" -> q2
+    q1 and q2 -> qboth
+    qboth == false
+        yes ->
+            line_no -> line_err2 "#[export_name] requires a quoted string literal: " tr
+    qval -> text.byte_length -> qlen
+    qlen <= 2
+        yes ->
+            line_no -> line_err "#[export_name] symbol name cannot be empty"
+    qval -> text.remove 0 | "" -> qval2
+    qval2 -> text.byte_length -> qlen2
+    qlen2 - 1 -> qlast
+    qval2 -> text.remove qlast | "" -> sym
+    sym -> valid_c_ident -> sym_ok
+    sym_ok == false
+        yes ->
+            line_no -> line_err2 "invalid C symbol identifier in #[export_name]: " sym
+    sym -> back
 
 @count_indent raw_line:string line_no:int
     raw_line -> text.bytes -> raw
@@ -4172,10 +4343,19 @@ use result
     false -> set p1_packed
     false -> set cur_pk_on
     0 -> set cur_pk_off
+    false -> set p1_repr_c
+    false -> set cur_rc_on
+    0 -> set cur_rc_off
+    1 -> set cur_rc_max_align
+    "" -> set p1_export_name
     empty_int_map -> set struct_packed_map
+    empty_int_map -> set struct_repr_c_map
+    empty_int_map -> set struct_repr_c_align_map
     empty_int_map -> set struct_packed_size_map
     empty_int_map -> set struct_packed_off_map
     empty_int_map -> set struct_packed_fwidth_map
+    empty_str_map -> set fn_export_name_map
+    empty_int_map -> set export_seen_map
     0 -> set p1_line
     lines -> loop raw_line
         p1_line + 1 -> p1_line
@@ -4203,7 +4383,26 @@ use result
                 next
         line == "@packed"
             yes ->
+                p1_repr_c
+                    yes ->
+                        p1_line -> line_err "@packed and #[repr(C)] cannot be combined on the same struct"
                 true -> p1_packed
+                next
+        line == "#[repr(C)]"
+            yes ->
+                p1_packed
+                    yes ->
+                        p1_line -> line_err "@packed and #[repr(C)] cannot be combined on the same struct"
+                true -> p1_repr_c
+                next
+        line == "#[no_mangle]"
+            yes ->
+                "__NO_MANGLE__" -> p1_export_name
+                next
+        line -> text.starts_with "#[export_name" -> p1_is_exp
+        p1_is_exp
+            yes ->
+                line -> parse_export_name_attr p1_line -> p1_export_name
                 next
         line -> text.starts_with "#" -> is_st_decl
         is_st_decl
@@ -4216,9 +4415,25 @@ use result
                                 struct_packed_size_map -> collections.put cur_decl_name cur_pk_off -> struct_packed_size_map
                                 false -> cur_pk_on
                                 0 -> cur_pk_off
+                        cur_rc_on
+                            yes ->
+                                cur_rc_off % cur_rc_max_align -> rc_trem
+                                rc_trem != 0
+                                    yes ->
+                                        cur_rc_max_align - rc_trem -> rc_tpad
+                                        cur_rc_off + rc_tpad -> cur_rc_off
+                                struct_packed_size_map -> collections.put cur_decl_name cur_rc_off -> struct_packed_size_map
+                                struct_repr_c_align_map -> collections.put cur_decl_name cur_rc_max_align -> struct_repr_c_align_map
+                                false -> cur_rc_on
+                                0 -> cur_rc_off
+                                1 -> cur_rc_max_align
                 cur_decl_kind == 2
                     yes ->
                         enum_v_count -> collections.add cur_ev_cnt -> enum_v_count
+                p1_export_name -> text.is_empty -> p1_exp_e1
+                p1_exp_e1 == false
+                    yes ->
+                        p1_line -> line_err "#[no_mangle] / #[export_name] may only precede a @fn declaration"
                 line -> text.remove 0 | "" -> text.trim -> sname
                 sname -> cur_decl_name
                 0 -> cur_decl_kind
@@ -4238,12 +4453,27 @@ use result
                                 struct_packed_size_map -> collections.put cur_decl_name cur_pk_off -> struct_packed_size_map
                                 false -> cur_pk_on
                                 0 -> cur_pk_off
+                        cur_rc_on
+                            yes ->
+                                cur_rc_off % cur_rc_max_align -> rc_trem
+                                rc_trem != 0
+                                    yes ->
+                                        cur_rc_max_align - rc_trem -> rc_tpad
+                                        cur_rc_off + rc_tpad -> cur_rc_off
+                                struct_packed_size_map -> collections.put cur_decl_name cur_rc_off -> struct_packed_size_map
+                                struct_repr_c_align_map -> collections.put cur_decl_name cur_rc_max_align -> struct_repr_c_align_map
+                                false -> cur_rc_on
+                                0 -> cur_rc_off
+                                1 -> cur_rc_max_align
                 cur_decl_kind == 2
                     yes ->
                         enum_v_count -> collections.add cur_ev_cnt -> enum_v_count
                 p1_packed
                     yes ->
                         p1_line -> line_err "@packed may only precede a #Struct declaration"
+                p1_repr_c
+                    yes ->
+                        p1_line -> line_err "#[repr(C)] may only precede a #Struct declaration"
                 0 -> cur_decl_kind
                 "" -> cur_decl_name
                 0 - 1 -> cur_sid
@@ -4275,6 +4505,25 @@ use result
                     yes ->
                         fn_ct_map -> collections.put fname 1 -> fn_ct_map
                         false -> p1_ct
+                p1_export_name -> text.is_empty -> p1_exp_none
+                p1_exp_none == false
+                    yes ->
+                        p1_export_name == "__NO_MANGLE__"
+                            yes ->
+                                fname -> set exp_sym
+                            no ->
+                                p1_export_name -> set exp_sym
+                        exp_sym -> valid_c_ident -> exp_valid
+                        exp_valid == false
+                            yes ->
+                                p1_line -> line_err2 "invalid exported symbol name: " exp_sym
+                        export_seen_map -> collections.contains_key exp_sym -> exp_dup
+                        exp_dup
+                            yes ->
+                                p1_line -> line_err2 "duplicate exported symbol name: " exp_sym
+                        export_seen_map -> collections.put exp_sym 1 -> export_seen_map
+                        fn_export_name_map -> collections.put fname exp_sym -> fn_export_name_map
+                        "" -> p1_export_name
                 next
         cur_decl_name -> text.is_empty -> p1_no_decl
         p1_no_decl == false -> in_p1_decl
@@ -4302,10 +4551,20 @@ use result
                                         true -> cur_pk_on
                                         0 -> cur_pk_off
                                         false -> p1_packed
+                                p1_repr_c
+                                    yes ->
+                                        struct_repr_c_map -> collections.put cur_decl_name 1 -> struct_repr_c_map
+                                        true -> cur_rc_on
+                                        0 -> cur_rc_off
+                                        1 -> cur_rc_max_align
+                                        false -> p1_repr_c
                             no ->
                                 p1_packed
                                     yes ->
                                         p1_line -> line_err "@packed may only precede a #Struct declaration"
+                                p1_repr_c
+                                    yes ->
+                                        p1_line -> line_err "#[repr(C)] may only precede a #Struct declaration"
                                 enum_names -> collections.count -> eid
                                 enum_names -> collections.add cur_decl_name -> enum_names
                                 enum_ids -> collections.put cur_decl_name eid -> enum_ids
@@ -4336,6 +4595,33 @@ use result
                                         struct_packed_off_map -> collections.put pk_fkey cur_pk_off -> struct_packed_off_map
                                         struct_packed_fwidth_map -> collections.put pk_fkey pk_fw -> struct_packed_fwidth_map
                                         cur_pk_off + pk_fw -> cur_pk_off
+                                cur_rc_on
+                                    yes ->
+                                        fparts -> collections.count -> rc_fcnt
+                                        rc_fcnt < 2
+                                            yes ->
+                                                p1_line -> line_err2 "missing field type in #[repr(C)] struct: " cur_decl_name
+                                        fparts -> collections.at 1 | "" -> text.trim -> rc_ft
+                                        rc_ft -> c_abi_type_width -> rc_fw
+                                        rc_ft -> c_abi_type_align -> rc_fa
+                                        rc_fw <= 0
+                                            yes ->
+                                                p1_line -> line_err2 "unsupported #[repr(C)] field type: " rc_ft
+                                        rc_fa <= 0
+                                            yes ->
+                                                p1_line -> line_err2 "unsupported #[repr(C)] field alignment: " rc_ft
+                                        cur_rc_off % rc_fa -> rc_rem
+                                        rc_rem != 0
+                                            yes ->
+                                                rc_fa - rc_rem -> rc_pad
+                                                cur_rc_off + rc_pad -> cur_rc_off
+                                        cur_decl_name -> text.append ":" -> text.append fld_n -> rc_fkey
+                                        struct_packed_off_map -> collections.put rc_fkey cur_rc_off -> struct_packed_off_map
+                                        struct_packed_fwidth_map -> collections.put rc_fkey rc_fw -> struct_packed_fwidth_map
+                                        rc_fa > cur_rc_max_align
+                                            yes ->
+                                                rc_fa -> cur_rc_max_align
+                                        cur_rc_off + rc_fw -> cur_rc_off
                                 cur_sid -> convert.to_str -> sid_s
                                 sid_s -> text.append ":" -> text.append fld_n -> fkey
                                 struct_field_map -> collections.put fkey cur_sf_cnt -> struct_field_map
@@ -4380,6 +4666,18 @@ use result
                         struct_packed_size_map -> collections.put cur_decl_name cur_pk_off -> struct_packed_size_map
                         false -> cur_pk_on
                         0 -> cur_pk_off
+                cur_rc_on
+                    yes ->
+                        cur_rc_off % cur_rc_max_align -> rc_trem
+                        rc_trem != 0
+                            yes ->
+                                cur_rc_max_align - rc_trem -> rc_tpad
+                                cur_rc_off + rc_tpad -> cur_rc_off
+                        struct_packed_size_map -> collections.put cur_decl_name cur_rc_off -> struct_packed_size_map
+                        struct_repr_c_align_map -> collections.put cur_decl_name cur_rc_max_align -> struct_repr_c_align_map
+                        false -> cur_rc_on
+                        0 -> cur_rc_off
+                        1 -> cur_rc_max_align
         cur_decl_kind == 2
             yes ->
                 enum_v_count -> collections.add cur_ev_cnt -> enum_v_count
@@ -4397,9 +4695,31 @@ use result
                     struct_packed_size_map -> collections.put cur_decl_name cur_pk_off -> struct_packed_size_map
                     false -> cur_pk_on
                     0 -> cur_pk_off
+            cur_rc_on
+                yes ->
+                    cur_rc_off % cur_rc_max_align -> rc_trem
+                    rc_trem != 0
+                        yes ->
+                            cur_rc_max_align - rc_trem -> rc_tpad
+                            cur_rc_off + rc_tpad -> cur_rc_off
+                    struct_packed_size_map -> collections.put cur_decl_name cur_rc_off -> struct_packed_size_map
+                    struct_repr_c_align_map -> collections.put cur_decl_name cur_rc_max_align -> struct_repr_c_align_map
+                    false -> cur_rc_on
+                    0 -> cur_rc_off
+                    1 -> cur_rc_max_align
     cur_decl_kind == 2
         yes ->
             enum_v_count -> collections.add cur_ev_cnt -> enum_v_count
+    p1_export_name -> text.is_empty -> p1_exp_eof_e
+    p1_exp_eof_e == false
+        yes ->
+            p1_line -> line_err "#[no_mangle] / #[export_name] missing target @fn declaration"
+    p1_repr_c
+        yes ->
+            p1_line -> line_err "#[repr(C)] missing target #Struct declaration"
+    p1_packed
+        yes ->
+            p1_line -> line_err "@packed missing target #Struct declaration"
 
     entry_id < 0
         yes ->
@@ -4522,6 +4842,16 @@ use result
             yes ->
                 next
         line == "@packed"
+            yes ->
+                next
+        line == "#[repr(C)]"
+            yes ->
+                next
+        line == "#[no_mangle]"
+            yes ->
+                next
+        line -> text.starts_with "#[export_name" -> p2_is_exp
+        p2_is_exp
             yes ->
                 next
 
@@ -8526,6 +8856,125 @@ use result
                                                                                                                 all_op_ln -> collections.add line_no -> all_op_ln
                                                                                                                 all_op_col -> collections.add cur_col -> all_op_col
                                                                                                                 true -> md_ok
+                                                                                                        s0_mem_n == "size_of"
+                                                                                                            yes ->
+                                                                                                                s0_scnt != 2
+                                                                                                                    yes ->
+                                                                                                                        line_no -> line_err "mem.size_of expects 1 argument (TypeName)"
+                                                                                                                s0_stoks -> collections.at 1 | "" -> mso_tn
+                                                                                                                mso_tn -> c_abi_type_width -> set mso_sz
+                                                                                                                mso_sz <= 0
+                                                                                                                    yes ->
+                                                                                                                        struct_packed_size_map -> collections.contains_key mso_tn -> mso_hpk
+                                                                                                                        mso_hpk
+                                                                                                                            yes ->
+                                                                                                                                struct_packed_size_map -> collections.get_or mso_tn 0 -> mso_sz
+                                                                                                                            no ->
+                                                                                                                                struct_ids -> collections.contains_key mso_tn -> mso_hst
+                                                                                                                                mso_hst == false
+                                                                                                                                    yes ->
+                                                                                                                                        line_no -> line_err2 "unknown type in mem.size_of: " mso_tn
+                                                                                                                                struct_ids -> collections.get_or mso_tn 0 -> mso_sid
+                                                                                                                                struct_f_count -> collections.at mso_sid | 0 -> mso_fc
+                                                                                                                                mso_fc * 8 -> mso_sz
+                                                                                                                1 -> s0_base_ty
+                                                                                                                mso_sz -> int_key -> mso_ck
+                                                                                                                const_map -> collections.contains_key mso_ck -> mso_ch
+                                                                                                                0 -> set mso_cx
+                                                                                                                mso_ch
+                                                                                                                    yes ->
+                                                                                                                        const_map -> collections.get_or mso_ck 0 -> mso_cx
+                                                                                                                    no ->
+                                                                                                                        const_kinds -> collections.count -> mso_cx
+                                                                                                                        const_kinds -> collections.add 1 -> const_kinds
+                                                                                                                        const_ints -> collections.add mso_sz -> const_ints
+                                                                                                                        const_strs -> collections.add "" -> const_strs
+                                                                                                                        const_map -> collections.put mso_ck mso_cx -> const_map
+                                                                                                                all_op_k -> collections.add 1 -> all_op_k
+                                                                                                                all_op_a -> collections.add mso_cx -> all_op_a
+                                                                                                                all_op_b -> collections.add 0 -> all_op_b
+                                                                                                                all_op_c -> collections.add 0 -> all_op_c
+                                                                                                                all_op_d -> collections.add 0 -> all_op_d
+                                                                                                                all_op_ln -> collections.add line_no -> all_op_ln
+                                                                                                                all_op_col -> collections.add cur_col -> all_op_col
+                                                                                                                true -> md_ok
+                                                                                                        s0_mem_n == "align_of"
+                                                                                                            yes ->
+                                                                                                                s0_scnt != 2
+                                                                                                                    yes ->
+                                                                                                                        line_no -> line_err "mem.align_of expects 1 argument (TypeName)"
+                                                                                                                s0_stoks -> collections.at 1 | "" -> mao_tn
+                                                                                                                mao_tn -> c_abi_type_align -> set mao_al
+                                                                                                                mao_al <= 0
+                                                                                                                    yes ->
+                                                                                                                        struct_repr_c_align_map -> collections.contains_key mao_tn -> mao_hrc
+                                                                                                                        mao_hrc
+                                                                                                                            yes ->
+                                                                                                                                struct_repr_c_align_map -> collections.get_or mao_tn 1 -> mao_al
+                                                                                                                            no ->
+                                                                                                                                struct_packed_map -> collections.contains_key mao_tn -> mao_hpk
+                                                                                                                                mao_hpk
+                                                                                                                                    yes ->
+                                                                                                                                        1 -> mao_al
+                                                                                                                                    no ->
+                                                                                                                                        struct_ids -> collections.contains_key mao_tn -> mao_hst
+                                                                                                                                        mao_hst == false
+                                                                                                                                            yes ->
+                                                                                                                                                line_no -> line_err2 "unknown type in mem.align_of: " mao_tn
+                                                                                                                                        8 -> mao_al
+                                                                                                                1 -> s0_base_ty
+                                                                                                                mao_al -> int_key -> mao_ck
+                                                                                                                const_map -> collections.contains_key mao_ck -> mao_ch
+                                                                                                                0 -> set mao_cx
+                                                                                                                mao_ch
+                                                                                                                    yes ->
+                                                                                                                        const_map -> collections.get_or mao_ck 0 -> mao_cx
+                                                                                                                    no ->
+                                                                                                                        const_kinds -> collections.count -> mao_cx
+                                                                                                                        const_kinds -> collections.add 1 -> const_kinds
+                                                                                                                        const_ints -> collections.add mao_al -> const_ints
+                                                                                                                        const_strs -> collections.add "" -> const_strs
+                                                                                                                        const_map -> collections.put mao_ck mao_cx -> const_map
+                                                                                                                all_op_k -> collections.add 1 -> all_op_k
+                                                                                                                all_op_a -> collections.add mao_cx -> all_op_a
+                                                                                                                all_op_b -> collections.add 0 -> all_op_b
+                                                                                                                all_op_c -> collections.add 0 -> all_op_c
+                                                                                                                all_op_d -> collections.add 0 -> all_op_d
+                                                                                                                all_op_ln -> collections.add line_no -> all_op_ln
+                                                                                                                all_op_col -> collections.add cur_col -> all_op_col
+                                                                                                                true -> md_ok
+                                                                                                        s0_mem_n == "export_name"
+                                                                                                            yes ->
+                                                                                                                s0_scnt != 2
+                                                                                                                    yes ->
+                                                                                                                        line_no -> line_err "mem.export_name expects 1 argument (FnName)"
+                                                                                                                s0_stoks -> collections.at 1 | "" -> men_fn
+                                                                                                                fn_export_name_map -> collections.contains_key men_fn -> men_has
+                                                                                                                men_has == false
+                                                                                                                    yes ->
+                                                                                                                        line_no -> line_err2 "function has no #[no_mangle] / #[export_name]: " men_fn
+                                                                                                                fn_export_name_map -> collections.get_or men_fn "" -> men_sym
+                                                                                                                4 -> s0_base_ty
+                                                                                                                "S:" -> text.append men_sym -> men_ck
+                                                                                                                const_map -> collections.contains_key men_ck -> men_ch
+                                                                                                                0 -> set men_cx
+                                                                                                                men_ch
+                                                                                                                    yes ->
+                                                                                                                        const_map -> collections.get_or men_ck 0 -> men_cx
+                                                                                                                    no ->
+                                                                                                                        const_kinds -> collections.count -> men_cx
+                                                                                                                        const_kinds -> collections.add 4 -> const_kinds
+                                                                                                                        const_ints -> collections.add 0 -> const_ints
+                                                                                                                        const_strs -> collections.add men_sym -> const_strs
+                                                                                                                        const_map -> collections.put men_ck men_cx -> const_map
+                                                                                                                all_op_k -> collections.add 1 -> all_op_k
+                                                                                                                all_op_a -> collections.add men_cx -> all_op_a
+                                                                                                                all_op_b -> collections.add 0 -> all_op_b
+                                                                                                                all_op_c -> collections.add 0 -> all_op_c
+                                                                                                                all_op_d -> collections.add 0 -> all_op_d
+                                                                                                                all_op_ln -> collections.add line_no -> all_op_ln
+                                                                                                                all_op_col -> collections.add cur_col -> all_op_col
+                                                                                                                true -> md_ok
                                                                                                         md_ok == false
                                                                                                             yes ->
                                                                                                                 line_no -> line_err2 "unknown mem function: " s0_mem_n
@@ -8590,6 +9039,38 @@ use result
                                                                                                                     no ->
                                                                                                                         0 -> pk_val
                                                                                                                 2 -> pk_bty
+                                                                                                                true -> pk_ok
+                                                                                                        s0_mem_n == "is_repr_c"
+                                                                                                            yes ->
+                                                                                                                s0_scnt != 2
+                                                                                                                    yes ->
+                                                                                                                        line_no -> line_err "packed.is_repr_c expects 1 argument (StructName)"
+                                                                                                                s0_stoks -> collections.at 1 | "" -> pk_sn
+                                                                                                                struct_repr_c_map -> collections.contains_key pk_sn -> pk_has
+                                                                                                                pk_has
+                                                                                                                    yes ->
+                                                                                                                        1 -> pk_val
+                                                                                                                    no ->
+                                                                                                                        0 -> pk_val
+                                                                                                                2 -> pk_bty
+                                                                                                                true -> pk_ok
+                                                                                                        s0_mem_n == "align_of"
+                                                                                                            yes ->
+                                                                                                                s0_scnt != 2
+                                                                                                                    yes ->
+                                                                                                                        line_no -> line_err "packed.align_of expects 1 argument (StructName)"
+                                                                                                                s0_stoks -> collections.at 1 | "" -> pk_sn
+                                                                                                                struct_repr_c_align_map -> collections.contains_key pk_sn -> pk_has
+                                                                                                                pk_has
+                                                                                                                    yes ->
+                                                                                                                        struct_repr_c_align_map -> collections.get_or pk_sn 1 -> pk_val
+                                                                                                                    no ->
+                                                                                                                        struct_packed_map -> collections.contains_key pk_sn -> pk_hp2
+                                                                                                                        pk_hp2 == false
+                                                                                                                            yes ->
+                                                                                                                                line_no -> line_err2 "unknown @packed or #[repr(C)] struct: " pk_sn
+                                                                                                                        1 -> pk_val
+                                                                                                                1 -> pk_bty
                                                                                                                 true -> pk_ok
                                                                                                         s0_mem_n == "assert_size"
                                                                                                             yes ->
@@ -8659,6 +9140,40 @@ use result
                                                                                                                 false -> s0_mem_done
                                                                                                                 1 -> s0_sargc
                                                                                                                 1 -> s0_base_ty
+                                                                                                                true -> pk_ok
+                                                                                                        s0_mem_n == "read_u16_le" -> pk_bu1
+                                                                                                        s0_mem_n == "read_u32_le" -> pk_bu2
+                                                                                                        s0_mem_n == "read_u64_le" -> pk_bu3
+                                                                                                        s0_mem_n == "read_i16_le" -> pk_bu4
+                                                                                                        s0_mem_n == "read_i32_le" -> pk_bu5
+                                                                                                        pk_bu1 or pk_bu2 -> pk_bua
+                                                                                                        pk_bu3 or pk_bu4 -> pk_bub
+                                                                                                        pk_bua or pk_bub -> pk_buab
+                                                                                                        pk_buab or pk_bu5 -> pk_is_rd_le
+                                                                                                        pk_is_rd_le
+                                                                                                            yes ->
+                                                                                                                s0_scnt != 3
+                                                                                                                    yes ->
+                                                                                                                        line_no -> line_err2 "packed read_*_le expects 2 arguments (buf, offset): " s0_mem_n
+                                                                                                                true -> pk_rt
+                                                                                                                false -> s0_mem_done
+                                                                                                                2 -> s0_sargc
+                                                                                                                1 -> s0_base_ty
+                                                                                                                true -> pk_ok
+                                                                                                        s0_mem_n == "write_u16_le" -> pk_bw1
+                                                                                                        s0_mem_n == "write_u32_le" -> pk_bw2
+                                                                                                        s0_mem_n == "write_u64_le" -> pk_bw3
+                                                                                                        pk_bw1 or pk_bw2 -> pk_bwa
+                                                                                                        pk_bwa or pk_bw3 -> pk_is_wr_le
+                                                                                                        pk_is_wr_le
+                                                                                                            yes ->
+                                                                                                                s0_scnt != 4
+                                                                                                                    yes ->
+                                                                                                                        line_no -> line_err2 "packed write_*_le expects 3 arguments (buf, offset, val): " s0_mem_n
+                                                                                                                true -> pk_rt
+                                                                                                                false -> s0_mem_done
+                                                                                                                3 -> s0_sargc
+                                                                                                                4 -> s0_base_ty
                                                                                                                 true -> pk_ok
                                                                                                         pk_ok == false
                                                                                                             yes ->

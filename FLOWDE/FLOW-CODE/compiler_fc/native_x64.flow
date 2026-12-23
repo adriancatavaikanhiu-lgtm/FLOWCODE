@@ -10638,6 +10638,16 @@ use debug
             add_int_unique live 11 -> live
             add_int_unique live 13 -> live
             add_int_unique live 38 -> live
+    list_has_int live 151 -> h_en151
+    list_has_int live 152 -> h_zp152
+    h_en151 or h_zp152 -> h_ez_any
+    h_ez_any
+        yes ->
+            add_int_unique live 9 -> live
+    list_has_int live 154 -> h_pk154
+    h_pk154
+        yes ->
+            add_int_unique live 153 -> live
     list_has_int live 136 -> h_136
     h_136
         yes ->
@@ -12633,12 +12643,25 @@ use debug
                                 bytes_eq_str data pmst pmln "mem" -> pis_mem
                                 bytes_eq_str data pmst pmln "packed" -> pis_packed
                                 bytes_eq_str data pms2 pml2 "cpu_count" -> pis_cpu_cnt
+                                bytes_eq_str data pms2 pml2 "sleep_ms" -> pis_sleep_ms
                                 bytes_eq_str data pms2 pml2 "mask_u8" -> pis_pm8
                                 bytes_eq_str data pms2 pml2 "mask_u16" -> pis_pm16
                                 bytes_eq_str data pms2 pml2 "mask_u32" -> pis_pm32
                                 bytes_eq_str data pms2 pml2 "sign_ext_i8" -> pis_ps8
                                 bytes_eq_str data pms2 pml2 "sign_ext_i16" -> pis_ps16
                                 bytes_eq_str data pms2 pml2 "sign_ext_i32" -> pis_ps32
+                                bytes_eq_str data pms2 pml2 "read_u16_le" -> pis_pru16
+                                bytes_eq_str data pms2 pml2 "read_u32_le" -> pis_pru32
+                                bytes_eq_str data pms2 pml2 "read_u64_le" -> pis_pru64
+                                bytes_eq_str data pms2 pml2 "read_i16_le" -> pis_pri16
+                                bytes_eq_str data pms2 pml2 "read_i32_le" -> pis_pri32
+                                bytes_eq_str data pms2 pml2 "write_u16_le" -> pis_pwu16
+                                bytes_eq_str data pms2 pml2 "write_u32_le" -> pis_pwu32
+                                bytes_eq_str data pms2 pml2 "write_u64_le" -> pis_pwu64
+                                bytes_eq_str data pms2 pml2 "enumerate" -> pis_enum
+                                bytes_eq_str data pms2 pml2 "zip" -> pis_zip
+                                bytes_eq_str data pms2 pml2 "peek" -> pis_peek
+                                bytes_eq_str data pms2 pml2 "collect" -> pis_collect
                                 bytes_eq_str data pms2 pml2 "arena_new" -> pis_ar_new
                                 bytes_eq_str data pms2 pml2 "arena_alloc" -> pis_ar_alloc
                                 bytes_eq_str data pms2 pml2 "arena_used" -> pis_ar_used
@@ -13051,14 +13074,40 @@ use debug
                                 pis_sys and pis_cpu_cnt
                                     yes ->
                                         1 -> pr_t
+                                pis_sys and pis_sleep_ms
+                                    yes ->
+                                        1 -> pr_t
                                 pis_pm8 or pis_pm16 -> pis_pma
                                 pis_pm32 or pis_ps8 -> pis_pmb
                                 pis_ps16 or pis_ps32 -> pis_pmc
+                                pis_pru16 or pis_pru32 -> pis_prd1
+                                pis_pru64 or pis_pri16 -> pis_prd2
+                                pis_prd1 or pis_prd2 -> pis_prd12
+                                pis_prd12 or pis_pri32 -> pis_prd
                                 pis_pma or pis_pmb -> pis_pmab
-                                pis_pmab or pis_pmc -> pis_pk_rt
+                                pis_pmab or pis_pmc -> pis_pmabc
+                                pis_pmabc or pis_prd -> pis_pk_rt
                                 pis_packed and pis_pk_rt
                                     yes ->
                                         1 -> pr_t
+                                pis_pwu16 or pis_pwu32 -> pis_pwr12
+                                pis_pwr12 or pis_pwu64 -> pis_pwr
+                                pis_packed and pis_pwr
+                                    yes ->
+                                        20 -> pr_t
+                                pis_enum or pis_zip -> pis_ez_p
+                                pis_c and pis_ez_p
+                                    yes ->
+                                        p_ts -> collections.at 0 | 4 -> pez_lty
+                                        4 + pez_lty * 16 -> pr_t
+                                pis_c and pis_peek
+                                    yes ->
+                                        p_ts -> collections.at 0 | 4 -> ppk_lty
+                                        ppk_lty / 16 -> ppk_el
+                                        5 + ppk_el * 16 -> pr_t
+                                pis_c and pis_collect
+                                    yes ->
+                                        p_ts -> collections.at 0 | 4 -> pr_t
                                 pis_chk or pis_win -> pis_cw
                                 pis_cw or pis_spa -> pis_cws
                                 pis_c and pis_cws
@@ -16739,12 +16788,25 @@ use debug
                             bytes_eq_str data m_st m_ln "mem" -> is_mem
                             bytes_eq_str data m_st m_ln "packed" -> is_packed
                             bytes_eq_str data mem_st mem_ln "cpu_count" -> is_cpu_cnt
+                            bytes_eq_str data mem_st mem_ln "sleep_ms" -> is_sleep_ms
                             bytes_eq_str data mem_st mem_ln "mask_u8" -> is_pm8
                             bytes_eq_str data mem_st mem_ln "mask_u16" -> is_pm16
                             bytes_eq_str data mem_st mem_ln "mask_u32" -> is_pm32
                             bytes_eq_str data mem_st mem_ln "sign_ext_i8" -> is_ps8
                             bytes_eq_str data mem_st mem_ln "sign_ext_i16" -> is_ps16
                             bytes_eq_str data mem_st mem_ln "sign_ext_i32" -> is_ps32
+                            bytes_eq_str data mem_st mem_ln "read_u16_le" -> is_pru16
+                            bytes_eq_str data mem_st mem_ln "read_u32_le" -> is_pru32
+                            bytes_eq_str data mem_st mem_ln "read_u64_le" -> is_pru64
+                            bytes_eq_str data mem_st mem_ln "read_i16_le" -> is_pri16
+                            bytes_eq_str data mem_st mem_ln "read_i32_le" -> is_pri32
+                            bytes_eq_str data mem_st mem_ln "write_u16_le" -> is_pwu16
+                            bytes_eq_str data mem_st mem_ln "write_u32_le" -> is_pwu32
+                            bytes_eq_str data mem_st mem_ln "write_u64_le" -> is_pwu64
+                            bytes_eq_str data mem_st mem_ln "enumerate" -> is_enum
+                            bytes_eq_str data mem_st mem_ln "zip" -> is_zip
+                            bytes_eq_str data mem_st mem_ln "peek" -> is_peek
+                            bytes_eq_str data mem_st mem_ln "collect" -> is_collect
                             bytes_eq_str data mem_st mem_ln "arena_new" -> is_ar_new
                             bytes_eq_str data mem_st mem_ln "arena_alloc" -> is_ar_alloc
                             bytes_eq_str data mem_st mem_ln "arena_used" -> is_ar_used
@@ -18172,6 +18234,149 @@ use debug
                                     [72, 129, 236, 128, 0, 0, 0, 49, 255, 190, 128, 0, 0, 0, 72, 137, 226, 184, 204, 0, 0, 0, 15, 5, 72, 133, 192, 126, 38, 72, 137, 193, 49, 192, 72, 137, 230, 15, 182, 62, 72, 255, 198, 133, 255, 116, 11, 137, 250, 131, 226, 1, 1, 208, 209, 239, 235, 241, 72, 255, 201, 117, 230, 133, 192, 117, 5, 184, 1, 0, 0, 0, 72, 129, 196, 128, 0, 0, 0, 80] -> cc_b
                                     push_bytes code cc_b -> code
                                     ty_stack -> collections.add 1 -> ty_stack
+                                    true -> handled
+
+                            is_sys and is_sleep_ms
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    // SYS_nanosleep({ms/1000, (ms%1000)*1e6}, NULL); <=0 returns 0
+                                    [95, 72, 133, 255, 127, 4, 49, 192, 235, 49, 72, 137, 248, 49, 210, 185, 232, 3, 0, 0, 72, 247, 241, 72, 105, 210, 64, 66, 15, 0, 72, 131, 236, 16, 72, 137, 4, 36, 72, 137, 84, 36, 8, 72, 137, 231, 49, 246, 184, 35, 0, 0, 0, 15, 5, 72, 131, 196, 16, 80] -> sl_b
+                                    push_bytes code sl_b -> code
+                                    ty_stack -> collections.add 1 -> ty_stack
+                                    true -> handled
+
+                            is_packed and is_pru16
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 94 -> push_u8 95 -> code
+                                    [186, 2, 0, 0, 0, 49, 201] -> pka
+                                    push_bytes code pka -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 153 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add 1 -> ty_stack
+                                    true -> handled
+
+                            is_packed and is_pru32
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 94 -> push_u8 95 -> code
+                                    [186, 4, 0, 0, 0, 49, 201] -> pka
+                                    push_bytes code pka -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 153 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add 1 -> ty_stack
+                                    true -> handled
+
+                            is_packed and is_pru64
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 94 -> push_u8 95 -> code
+                                    [186, 8, 0, 0, 0, 49, 201] -> pka
+                                    push_bytes code pka -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 153 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add 1 -> ty_stack
+                                    true -> handled
+
+                            is_packed and is_pri16
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 94 -> push_u8 95 -> code
+                                    [186, 2, 0, 0, 0, 185, 1, 0, 0, 0] -> pka
+                                    push_bytes code pka -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 153 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add 1 -> ty_stack
+                                    true -> handled
+
+                            is_packed and is_pri32
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 94 -> push_u8 95 -> code
+                                    [186, 4, 0, 0, 0, 185, 1, 0, 0, 0] -> pka
+                                    push_bytes code pka -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 153 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add 1 -> ty_stack
+                                    true -> handled
+
+                            is_packed and is_pwu16
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.last | 20 -> pw_lty
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 90 -> push_u8 94 -> push_u8 95 -> code
+                                    [185, 2, 0, 0, 0] -> pkw
+                                    push_bytes code pkw -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 154 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add pw_lty -> ty_stack
+                                    true -> handled
+
+                            is_packed and is_pwu32
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.last | 20 -> pw_lty
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 90 -> push_u8 94 -> push_u8 95 -> code
+                                    [185, 4, 0, 0, 0] -> pkw
+                                    push_bytes code pkw -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 154 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add pw_lty -> ty_stack
+                                    true -> handled
+
+                            is_packed and is_pwu64
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.last | 20 -> pw_lty
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 90 -> push_u8 94 -> push_u8 95 -> code
+                                    [185, 8, 0, 0, 0] -> pkw
+                                    push_bytes code pkw -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 154 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add pw_lty -> ty_stack
                                     true -> handled
 
                             is_packed and is_pm8
@@ -19821,6 +20026,70 @@ use debug
                                     4 + spa_lty * 16 -> spa_ll
                                     9 + spa_ll * 16 -> spa_out
                                     ty_stack -> collections.add spa_out -> ty_stack
+                                    true -> handled
+
+                            is_coll and is_enum
+                                yes ->
+                                    ty_stack -> collections.last | 4 -> en_lty
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 95 -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 151 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    4 + en_lty * 16 -> en_out
+                                    ty_stack -> collections.add en_out -> ty_stack
+                                    true -> handled
+
+                            is_coll and is_zip
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.last | 4 -> zp_lty
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    code -> push_u8 94 -> push_u8 95 -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 152 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    4 + zp_lty * 16 -> zp_out
+                                    ty_stack -> collections.add zp_out -> ty_stack
+                                    true -> handled
+
+                            is_coll and is_peek
+                                yes ->
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    ty_stack -> collections.last | 4 -> pkc_lty
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    pkc_lty / 16 -> pkc_el
+                                    code -> push_u8 94 -> push_u8 95 -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 16 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    5 + pkc_el * 16 -> pkc_opt
+                                    ty_stack -> collections.add pkc_opt -> ty_stack
+                                    true -> handled
+
+                            is_coll and is_collect
+                                yes ->
+                                    ty_stack -> collections.last | 4 -> clc_lty
+                                    ty_stack -> collections.remove_last -> ty_stack
+                                    // pop rdi; xor esi, esi; mov rdx, [rdi+8]; call rt_list_slice; push rax
+                                    [95, 49, 246, 72, 139, 87, 8] -> clc_b
+                                    push_bytes code clc_b -> code
+                                    code -> push_u8 232 -> code
+                                    code -> collections.count -> cp
+                                    code -> push_u32 0 -> code
+                                    rt_call_pos -> collections.add cp -> rt_call_pos
+                                    rt_call_id -> collections.add 65 -> rt_call_id
+                                    code -> push_u8 80 -> code
+                                    ty_stack -> collections.add clc_lty -> ty_stack
                                     true -> handled
 
                             is_coll and is_binary_search
@@ -22842,6 +23111,48 @@ use debug
     rt_offs -> collections.add rt_arena_used -> rt_offs
     rt_offs -> collections.add rt_arena_reset -> rt_offs
     rt_offs -> collections.add rt_arena_free -> rt_offs
+    // Wave 30: conditional nasm-verified rt_list_enumerate (151), rt_list_zip (152), rt_packed_buf_blob (153/154)
+    0 -> set rt_list_enum
+    list_has_int rt_live 151 -> e_151
+    e_151
+        yes ->
+            code -> collections.count -> rt_list_enum
+            [85, 72, 137, 229, 83, 65, 84, 65, 85, 65, 86, 65, 87, 72, 131, 236, 8, 76, 139, 39, 76, 139, 111, 8, 74, 141, 60, 237, 16, 0, 0, 0, 232, 0, 0, 0, 0, 76, 137, 40, 76, 137, 104, 8, 76, 141, 112, 16, 69, 49, 255, 77, 57, 239, 115, 71, 191, 32, 0, 0, 0, 232, 0, 0, 0, 0, 72, 199, 0, 2, 0, 0, 0, 72, 199, 64, 8, 2, 0, 0, 0, 76, 137, 120, 16, 75, 139, 28, 252, 72, 137, 88, 24, 72, 141, 88, 16, 191, 16, 0, 0, 0, 232, 0, 0, 0, 0, 72, 137, 24, 72, 199, 64, 8, 2, 0, 0, 0, 75, 137, 4, 254, 73, 255, 199, 235, 180, 191, 16, 0, 0, 0, 232, 0, 0, 0, 0, 76, 137, 48, 76, 137, 104, 8, 72, 131, 196, 8, 65, 95, 65, 94, 65, 93, 65, 92, 91, 72, 137, 236, 93, 195] -> en_b
+            push_bytes code en_b -> code
+            [33, 62, 103, 133] -> en_ps
+            0 -> set en_pi
+            loop 4
+                en_ps -> collections.at en_pi | 0 -> en_po
+                rt_list_enum + en_po -> en_pa
+                put_rel32_patch patches en_pa rt_alloc -> patches
+                en_pi + 1 -> en_pi
+    rt_offs -> collections.add rt_list_enum -> rt_offs
+    0 -> set rt_list_zip
+    list_has_int rt_live 152 -> e_152
+    e_152
+        yes ->
+            code -> collections.count -> rt_list_zip
+            [85, 72, 137, 229, 83, 65, 84, 65, 85, 65, 86, 65, 87, 72, 131, 236, 8, 72, 139, 31, 76, 139, 38, 76, 139, 111, 8, 72, 139, 70, 8, 76, 57, 232, 115, 3, 73, 137, 197, 72, 137, 28, 36, 74, 141, 60, 237, 16, 0, 0, 0, 232, 0, 0, 0, 0, 76, 137, 40, 76, 137, 104, 8, 76, 141, 112, 16, 69, 49, 255, 77, 57, 239, 115, 79, 191, 32, 0, 0, 0, 232, 0, 0, 0, 0, 72, 199, 0, 2, 0, 0, 0, 72, 199, 64, 8, 2, 0, 0, 0, 72, 139, 28, 36, 74, 139, 12, 251, 72, 137, 72, 16, 75, 139, 12, 252, 72, 137, 72, 24, 72, 141, 88, 16, 191, 16, 0, 0, 0, 232, 0, 0, 0, 0, 72, 137, 24, 72, 199, 64, 8, 2, 0, 0, 0, 75, 137, 4, 254, 73, 255, 199, 235, 172, 191, 16, 0, 0, 0, 232, 0, 0, 0, 0, 76, 137, 48, 76, 137, 104, 8, 72, 131, 196, 8, 65, 95, 65, 94, 65, 93, 65, 92, 91, 72, 137, 236, 93, 195] -> zp_b
+            push_bytes code zp_b -> code
+            [52, 81, 130, 160] -> zp_ps
+            0 -> set zp_pi
+            loop 4
+                zp_ps -> collections.at zp_pi | 0 -> zp_po
+                rt_list_zip + zp_po -> zp_pa
+                put_rel32_patch patches zp_pa rt_alloc -> patches
+                zp_pi + 1 -> zp_pi
+    rt_offs -> collections.add rt_list_zip -> rt_offs
+    0 -> set rt_pk_read_le
+    0 -> set rt_pk_write_le
+    list_has_int rt_live 153 -> e_153
+    e_153
+        yes ->
+            code -> collections.count -> rt_pk_read_le
+            rt_pk_read_le + 114 -> rt_pk_write_le
+            [85, 72, 137, 229, 72, 133, 246, 15, 136, 182, 0, 0, 0, 76, 139, 71, 8, 77, 137, 193, 73, 41, 209, 15, 136, 166, 0, 0, 0, 76, 57, 206, 15, 135, 157, 0, 0, 0, 76, 139, 23, 49, 192, 69, 49, 192, 73, 57, 208, 115, 30, 73, 137, 241, 77, 1, 193, 71, 15, 182, 28, 202, 81, 68, 137, 193, 193, 225, 3, 73, 211, 227, 89, 76, 9, 216, 73, 255, 192, 235, 221, 72, 133, 201, 116, 23, 72, 131, 250, 2, 116, 8, 72, 131, 250, 4, 116, 8, 235, 9, 72, 15, 191, 192, 235, 3, 72, 99, 192, 72, 137, 236, 93, 195, 85, 72, 137, 229, 72, 133, 246, 120, 72, 76, 139, 71, 8, 77, 137, 193, 73, 41, 201, 120, 60, 76, 57, 206, 119, 55, 76, 139, 23, 69, 49, 192, 73, 57, 200, 115, 36, 73, 137, 241, 77, 1, 193, 73, 137, 211, 81, 68, 137, 193, 193, 225, 3, 73, 211, 235, 89, 65, 129, 227, 255, 0, 0, 0, 79, 137, 28, 202, 73, 255, 192, 235, 215, 72, 137, 248, 72, 137, 236, 93, 195, 191, 2, 0, 0, 0, 72, 141, 53, 24, 0, 0, 0, 186, 28, 0, 0, 0, 184, 1, 0, 0, 0, 15, 5, 191, 1, 0, 0, 0, 184, 60, 0, 0, 0, 15, 5, 112, 97, 99, 107, 101, 100, 32, 98, 117, 102, 102, 101, 114, 32, 111, 117, 116, 32, 111, 102, 32, 98, 111, 117, 110, 100, 115, 10] -> pk_buf_b
+            push_bytes code pk_buf_b -> code
+    rt_offs -> collections.add rt_pk_read_le -> rt_offs
+    rt_offs -> collections.add rt_pk_write_le -> rt_offs
     0 - 1 -> set sh_init_len_fix
     0 - 1 -> set sh_init_bss_fix
     0 - 1 -> set sh_init_tbl_fix

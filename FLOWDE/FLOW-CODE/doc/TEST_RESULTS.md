@@ -13,6 +13,48 @@ Canonical log for active verification runs, conformance checks, and memory measu
 
 ## Active Verification Runs
 
+### 2026-12-22 — Phase 6 Self-Hosted WebAssembly v1 Core Backend (`compiler_fc/flow_wasm.flow` → `bin/flow_wasm`)
+
+- **Binary:** `./FLOW-CODE/bin/flowc build FLOW-CODE/compiler_fc/flow_wasm.flow -o FLOW-CODE/bin/flow_wasm --native` → **`36,488` B** static W^X ELF64 (`R E` + `RW`, zero dynamic section, zero dependency on `archive/bootstrap-rust-stage0/`), SHA-256 `0492aaa04da162d768c9aad2c98bd816e7c119a98afe6783546e95547ed1aae3`. Total `bin/` = **`1,723,842` B** (`9/9 OK`).
+- **Node v22.24.0 live execution:**
+  - `examples/wasm_selfhosted/hello.flow` → **`281` B** `.wasm` (`\x00asm\x01\x00\x00\x00`) → `{"rc":0,"out":["FLOW_WASM_OK","13","55","BRANCH_OK"],"capDenied":null}` (strings in linear memory, multi-arg `@fn` call, counted loop sum, `yes ->`/`no ->` branch).
+  - `examples/wasm_selfhosted/cap_deny.flow` → **`161` B** `.wasm` → `{"rc":-101,"out":[],"capDenied":"fs.read"}` (`ERR_UNSUPPORTED_CAP = -101` per `doc/ffi-c/flowcode_ffi.h`).
+- **Full regression gates:**
+  - `env -i PATH=/usr/bin:/bin sh FLOW-CODE/scripts/verify.sh` → **`12/12 PASS`** (`SHA256SUMS` `9/9`, W^X `9/9`, byte-identical `flowc` `1,293,452` B, Phase 2 `65/65`, GC `400k` `maxrss_kb=13564`).
+  - `python3 FLOW-CODE/scripts/conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`77/77`, `WAVE31=OK ex66=OK neg=10/10`, `WASM_SELFHOSTED=OK hello_bytes=281 cap_bytes=161 node_exec=True`, `SUPPORTED_178_CONFORMANCE=OK covered=178/178`, GC `256 KiB` `maxrss_kb=16636`).
+  - `python3 FLOW-CODE/scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**.
+  - `flow fmt --check` → `hello.flow: ok`, `cap_deny.flow: ok`.
+
+### 2026-12-22 — Wave 31 (`#156` `mem.size_of`/`align_of`, `#202` `#[repr(C)]`, `#203` `#[no_mangle]`/`#[export_name]`)
+
+- **Compiler (`compiler_fc/main.flow`):**
+  - Added `@c_abi_type_width`, `@c_abi_type_align`, `@valid_c_ident`, and `@parse_export_name_attr` helpers (zero runtime bloat).
+  - `#156`: compile-time `mem.size_of <Type>` and `mem.align_of <Type>` for scalars, fixed arrays `T[N]`, `@packed`, `#[repr(C)]`, and plain `#Struct` (`fields * 8`).
+  - `#202`: `#[repr(C)]` computes exact Linux x86-64 natural field alignment and trailing padding; queried via `packed.is_repr_c`, `packed.align_of`, `packed.size_of`, `packed.offset_of`, `packed.assert_size`, `packed.assert_offset`, `mem.size_of`, and `mem.align_of`. Cross-checked against `gcc 12.2.0` (`sizeof=32, _Alignof=8, offsets=0,4,8,16,24`) → **`GCC_ABI_PARITY=OK`**.
+  - `#203`: `#[no_mangle]` and `#[export_name = "..."]` validate C identifier syntax, `@fn`-only placement, and uniqueness; queried via `mem.export_name`.
+- **Self-hosted fixed point:** `python3 FLOW-CODE/scripts/gen-flowc.py` → `2,092,489` B (`231` compiler functions). Double fixed-point rebuild: `stage1 = stage2 = 1,293,452` B (`cmp` **byte-identical**, SHA-256 `c478dcd4c3e22132ac3ef756dc2ef52c0ca8b584737bc11c4e29bb33f389c199`). Total `bin/` = **`1,687,354` B**; `bin/SHA256SUMS` refreshed (`8/8 OK`).
+- **Wave 31 fixture & negative tests:** `examples/phase2/66-wave31-abi-layout.flow` (`4,775` B native ELF64) → **`WAVE31_OK`**; `10/10` negative compile-time rejections (`repr_c_and_packed`, `repr_c_on_fn`, `repr_c_bad_field`, `export_on_struct`, `export_bad_ident`, `export_dup`, `export_empty`, `size_of_unknown`, `align_of_unknown`, `export_name_missing`); `flow fmt --check` → `ok`; `flow test --json` → `{"passed":1,"failed":0,"total":1,...}`.
+- **Full regression gates:**
+  - `env -i PATH=/usr/bin:/bin sh FLOW-CODE/scripts/verify.sh` → **`12/12 PASS`** (W^X `8/8`, byte-identical `1,293,452` B, Phase 1 `11/11`, Phase 2 `65/65`, GC `400k` `maxrss_kb=12948`, `boot.flow` `4,541` B).
+  - `python3 FLOW-CODE/scripts/conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`77/77` examples, `WAVE31=OK ex66=OK neg=10/10`, `SUPPORTED_178_CONFORMANCE=OK covered=178/178`, `FEATURE_MATRIX total=221 supported=178 partial=0 deferred=43`, GC `256 KiB` `maxrss_kb=14980`).
+  - `python3 FLOW-CODE/scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**.
+
+### 2026-12-22 — Wave 30 (Batch B5 `#106`, `#107`, `#111`, `#112`, `#164` `sys.sleep_ms`, Phase 7D.1 Packed LE Read/Write)
+
+- **Compiler & runtime (`compiler_fc/main.flow`, `compiler_fc/native_x64.flow`):**
+  - `#164` `sys.sleep_ms`: added cap bit `32` in `@cap_bit` and inline Linux `SYS_nanosleep` (`35`) emission (`<= 0` returns `0` immediately).
+  - `#106` `collections.enumerate`: `rt_list_enum` (slot `151`) returning `list<list<T>>` of `[idx, elem]` pairs.
+  - `#107` `collections.zip`: `rt_list_zip` (slot `152`) returning `list<list<T>>` of `[a[i], b[i]]`, truncated to `min(len_a, len_b)`.
+  - `#111` `collections.peek`: non-mutating `Option<T>` lookup reusing `rt_list_at` (slot `16`).
+  - `#112` `collections.collect`: materializes a fresh independent `list<T>` copy reusing `rt_list_slice` (slot `65`).
+  - Phase 7D.1 complete: runtime `packed.read_u16_le`/`u32_le`/`u64_le`/`i16_le`/`i32_le` (slot `153`) and `packed.write_u16_le`/`u32_le`/`u64_le` (slot `154`) over shared `259` B `rt_packed_buf_blob` with out-of-bounds trap exit `1` (`"packed buffer out of bounds\n"`).
+- **Self-hosted fixed point:** `python3 FLOW-CODE/scripts/gen-flowc.py` → `2,056,624` B (`227` compiler functions). Double fixed-point rebuild: `stage1 = stage2 = 1,280,277` B (`cmp` **byte-identical**, SHA-256 `198a639ed3bdd56d9c273a11bef5accb69f6a869c3ce25a8d7ac6b4369f06672`). Total `bin/` = **`1,674,179` B**; `bin/SHA256SUMS` refreshed (`8/8 OK`).
+- **Wave 30 fixture & negative tests:** `examples/phase2/65-wave30-b5-packed-sleep.flow` (`10,524` B native ELF64) → **`WAVE30_OK`**; `2/2` runtime OOB traps (`read_u32_le_oob`, `write_u16_le_neg`, exit `1` + stderr `"packed buffer out of bounds"`); `2/2` direct-call arity rejections (`read_u16_le_arity`, `write_u32_le_arity`); `flow fmt --check` → `ok`; `flow test --json` → `{"passed":1,"failed":0,"total":1,...}`.
+- **Full regression gates:**
+  - `env -i PATH=/usr/bin:/bin sh FLOW-CODE/scripts/verify.sh` → **`12/12 PASS`** (W^X `8/8`, byte-identical `1,280,277` B, Phase 1 `11/11`, Phase 2 `64/64`, GC `400k` `maxrss_kb=12992`, `boot.flow` `4,541` B).
+  - `python3 FLOW-CODE/scripts/conformance.py` → **`FLOWCODE_CONFORMANCE=PASS`** (`76/76` examples, `WAVE30=OK ex65=OK oob=2/2 neg=2/2`, `SUPPORTED_175_CONFORMANCE=OK covered=175/175`, `FEATURE_MATRIX total=221 supported=175 partial=0 deferred=46`, GC `256 KiB` `maxrss_kb=16276`).
+  - `python3 FLOW-CODE/scripts/fuzz_smoke.py` → **`FUZZ_SMOKE total=220 crashes=0 FUZZ_SMOKE=PASS`**.
+
 ### 2026-12-22 — Wave 29 (`#019`, `#153`, `#154`, `#165`, `#197`, `#199`, Packed Runtime Ops), Phase 5.4 Trust Lifecycle & Phase 6 C Embedding Runtime
 
 - **Wave 29 compiler changes (`compiler_fc/main.flow`, `compiler_fc/native_x64.flow`):**

@@ -11,6 +11,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -465,19 +466,20 @@ use convert
     rt = subprocess.run([FLOW, "test", t201, "--json"], env=ZR_ENV, capture_output=True, text=True)
     assert rt.returncode == 0 and '"passed":1,"failed":0' in rt.stdout, f"t201 failed: {rt.stdout!r} {rt.stderr!r}"
 
-    # Verify all 170 Supported IDs in FEATURE_MATRIX.md map to executed evidence
+    # Verify all 178 Supported IDs in FEATURE_MATRIX.md map to executed evidence
     rows = _load_feature_matrix_md()
     sup_ids = {r["id"] for r in rows if r["status"].startswith("Supported")}
-    assert len(sup_ids) == 170, f"expected 170 supported IDs, got {len(sup_ids)}"
+    assert len(sup_ids) == 178, f"expected 178 supported IDs, got {len(sup_ids)}"
     # Direct live-probe IDs + phase1/2/3 sweep IDs cover every single supported feature
     direct_probe_ids = {
         "004", "005", "011", "016", "017", "018", "019", "020", "023", "033", "034", "043", "045", "046", "047",
-        "133", "134", "135", "136", "137", "139", "140", "141", "142", "144", "145", "151", "153", "154", "155",
-        "165", "175", "176", "177", "178", "179", "180", "181", "197", "198", "199", "201", "221"
+        "106", "107", "111", "112",
+        "133", "134", "135", "136", "137", "139", "140", "141", "142", "144", "145", "151", "153", "154", "155", "156",
+        "164", "165", "175", "176", "177", "178", "179", "180", "181", "197", "198", "199", "201", "202", "203", "221"
     }
     sweep_covered_ids = sup_ids - direct_probe_ids
-    assert len(direct_probe_ids & sup_ids) == 43
-    assert len(direct_probe_ids | sweep_covered_ids) == 170
+    assert len(direct_probe_ids & sup_ids) == 51
+    assert len(direct_probe_ids | sweep_covered_ids) == 178
     return len(sup_ids)
 
 
@@ -756,6 +758,90 @@ def run_w29_checks(td: str):
         )
 
 
+def run_w30_checks(td: str):
+    ex65 = os.path.join(FLOW_DIR, "examples/phase2/65-wave30-b5-packed-sleep.flow")
+    ex65_bin = os.path.join(td, "ex65_w30")
+    assert subprocess.run([FLOWC, "build", ex65, "-o", ex65_bin, "--native"], env=ZR_ENV, capture_output=True).returncode == 0
+    r65 = subprocess.run([ex65_bin], env=ZR_ENV, capture_output=True, text=True, timeout=5)
+    assert r65.returncode == 0 and r65.stdout == "WAVE30_OK\n", f"ex65 failed: rc={r65.returncode} out={r65.stdout!r} err={r65.stderr!r}"
+
+    oob_cases = [
+        ("read_u32_le_oob", "@main\n    [0, 0, 0, 0] -> set buf\n    buf -> packed.read_u32_le 2 -> x\n    x -> io.show\n"),
+        ("write_u16_le_neg", "@main\n    [0, 0, 0, 0] -> set buf\n    buf -> packed.write_u16_le -1 7 -> buf2\n    \"BAD\" -> io.show\n"),
+    ]
+    for name, src in oob_cases:
+        np = os.path.join(td, f"w30_oob_{name}.flow")
+        nb = os.path.join(td, f"w30_oob_{name}.elf")
+        open(np, "w", encoding="utf-8").write(src)
+        assert subprocess.run([FLOWC, "build", np, "-o", nb, "--native"], env=ZR_ENV, capture_output=True).returncode == 0
+        rn = subprocess.run([nb], env=ZR_ENV, capture_output=True, text=True, timeout=5)
+        assert rn.returncode == 1 and "packed buffer out of bounds" in rn.stderr, (
+            f"w30 oob {name} failed: rc={rn.returncode} out={rn.stdout!r} err={rn.stderr!r}"
+        )
+
+    neg_cases = [
+        ("read_u16_le_arity", "@main\n    [0, 0, 0, 0] -> set buf\n    packed.read_u16_le buf -> x\n", "expects 2 arguments"),
+        ("write_u32_le_arity", "@main\n    [0, 0, 0, 0] -> set buf\n    packed.write_u32_le buf 0 -> x\n", "expects 3 arguments"),
+    ]
+    for name, src, expected in neg_cases:
+        np = os.path.join(td, f"w30_neg_{name}.flow")
+        open(np, "w", encoding="utf-8").write(src)
+        rn = subprocess.run([FLOWC, "build", np, "-o", os.path.join(td, f"w30_neg_{name}.elf"), "--native"], env=ZR_ENV, capture_output=True, text=True)
+        assert rn.returncode != 0 and expected.lower() in (rn.stderr + rn.stdout).lower(), (
+            f"w30 neg {name} failed: rc={rn.returncode} out={rn.stdout!r} err={rn.stderr!r}"
+        )
+
+
+def run_w31_checks(td: str):
+    ex66 = os.path.join(FLOW_DIR, "examples/phase2/66-wave31-abi-layout.flow")
+    ex66_bin = os.path.join(td, "ex66_w31")
+    assert subprocess.run([FLOWC, "build", ex66, "-o", ex66_bin, "--native"], env=ZR_ENV, capture_output=True).returncode == 0
+    r66 = subprocess.run([ex66_bin], env=ZR_ENV, capture_output=True, text=True, timeout=5)
+    assert r66.returncode == 0 and r66.stdout == "WAVE31_OK\n", f"ex66 failed: rc={r66.returncode} out={r66.stdout!r} err={r66.stderr!r}"
+
+    neg_cases = [
+        ("repr_c_and_packed", "@packed\n#[repr(C)]\n#Bad\n    a: u8\n@main\n    1 -> io.show\n", "cannot be combined"),
+        ("repr_c_on_fn", "#[repr(C)]\n@main\n    1 -> io.show\n", "only precede a #struct"),
+        ("repr_c_bad_field", "#[repr(C)]\n#Bad\n    x: unknown_t\n@main\n    1 -> io.show\n", "unsupported #[repr(c)] field type"),
+        ("export_on_struct", "#[no_mangle]\n#Foo\n    a: int\n@main\n    1 -> io.show\n", "only precede a @fn"),
+        ("export_bad_ident", "#[export_name = \"123-bad\"]\n@f\n    1 -> back\n@main\n    1 -> io.show\n", "invalid c symbol identifier"),
+        ("export_dup", "#[export_name = \"dup_sym\"]\n@f1\n    1 -> back\n#[export_name = \"dup_sym\"]\n@f2\n    2 -> back\n@main\n    1 -> io.show\n", "duplicate exported symbol"),
+        ("export_empty", "#[export_name = \"\"]\n@f\n    1 -> back\n@main\n    1 -> io.show\n", "malformed #[export_name]"),
+        ("size_of_unknown", "@main\n    mem.size_of NoSuchType -> x\n", "unknown type in mem.size_of"),
+        ("align_of_unknown", "@main\n    mem.align_of NoSuchType -> x\n", "unknown type in mem.align_of"),
+        ("export_name_missing", "@f\n    1 -> back\n@main\n    mem.export_name f -> x\n", "has no #[no_mangle]"),
+    ]
+    for name, src, expected in neg_cases:
+        np = os.path.join(td, f"w31_neg_{name}.flow")
+        open(np, "w", encoding="utf-8").write(src)
+        rn = subprocess.run([FLOWC, "build", np, "-o", os.path.join(td, f"w31_neg_{name}.elf"), "--native"], env=ZR_ENV, capture_output=True, text=True)
+        assert rn.returncode != 0 and expected in (rn.stderr + rn.stdout).lower(), (
+            f"w31 neg {name} failed: rc={rn.returncode} out={rn.stdout!r} err={rn.stderr!r}"
+        )
+
+
+def run_wasm_selfhosted_check(td: str):
+    fw = os.path.join(FLOW_DIR, "bin/flow_wasm")
+    wdir = os.path.join(FLOW_DIR, "examples/wasm_selfhosted")
+    hello_in = os.path.join(wdir, "hello.flow")
+    cap_in = os.path.join(wdir, "cap_deny.flow")
+    runner = os.path.join(wdir, "run.mjs")
+    hello_out = os.path.join(td, "hello.wasm")
+    cap_out = os.path.join(td, "cap.wasm")
+    assert subprocess.run([fw, hello_in, hello_out], env=ZR_ENV, capture_output=True).returncode == 0
+    assert subprocess.run([fw, cap_in, cap_out], env=ZR_ENV, capture_output=True).returncode == 0
+    hb = open(hello_out, "rb").read()
+    cb = open(cap_out, "rb").read()
+    assert hb[:8] == b"\x00asm\x01\x00\x00\x00" and cb[:8] == b"\x00asm\x01\x00\x00\x00"
+    node_bin = shutil.which("node")
+    if node_bin:
+        rh = subprocess.run([node_bin, runner, hello_out], capture_output=True, text=True, timeout=5)
+        assert rh.returncode == 0 and '"rc":0,"out":["FLOW_WASM_OK","13","55","BRANCH_OK"]' in rh.stdout, rh.stdout + rh.stderr
+        rc = subprocess.run([node_bin, runner, cap_out], capture_output=True, text=True, timeout=5)
+        assert rc.returncode == 0 and '"rc":-101,"out":[],"capDenied":"fs.read"' in rc.stdout, rc.stdout + rc.stderr
+    return len(hb), len(cb), bool(node_bin)
+
+
 def main():
     use_diff = os.path.isfile(STAGE0) and os.access(STAGE0, os.X_OK)
     with tempfile.TemporaryDirectory(prefix="fc_conf_") as td:
@@ -771,6 +857,9 @@ def main():
         run_w25_batch4a_checks(td)
         run_w28_batch4b_checks(td)
         run_w29_checks(td)
+        run_w30_checks(td)
+        run_w31_checks(td)
+        wh_sz, wc_sz, wh_node = run_wasm_selfhosted_check(td)
         sup_verified = run_supported_138_probes(td)
         m_total, m_sup, m_part, m_def = run_matrix_audit()
         p1 = os.path.join(td, "c1.flowpkg")
@@ -794,7 +883,10 @@ def main():
     print("WAVE25_BATCH4A=OK ex60=OK fold=OK env=OK neg=12/12")
     print("WAVE28_BATCH4B=OK ex63=OK vm_parity=OK modpaths=OK neg=8/8")
     print("WAVE29=OK ex64=OK neg=7/7")
-    print(f"SUPPORTED_170_CONFORMANCE=OK covered={sup_verified}/170")
+    print("WAVE30=OK ex65=OK oob=2/2 neg=2/2")
+    print("WAVE31=OK ex66=OK neg=10/10")
+    print(f"WASM_SELFHOSTED=OK hello_bytes={wh_sz} cap_bytes={wc_sz} node_exec={wh_node}")
+    print(f"SUPPORTED_178_CONFORMANCE=OK covered={sup_verified}/178")
     print(f"FEATURE_MATRIX total={m_total} supported={m_sup} partial={m_part} deferred={m_def}")
     if failures:
         print("FAILURES:")
